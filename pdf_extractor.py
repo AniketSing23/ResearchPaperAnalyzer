@@ -1,109 +1,281 @@
-import re, sys
-import fitz
-from dataclasses import dataclass
 
-#set full path to tesseract.exe
+import re
+from dataclasses import dataclass
+from io import BytesIO
+
+import pymupdf as fitz
+import pytesseract
+from PIL import Image
+
+
+# If Tesseract is not in PATH, enter its installation path here.
 TESSERACT_PATH = None
+# Example:
+# TESSERACT_PATH = r"C:\Program Files\Tesseract-OCR\tesseract.exe"
+
+OCR_SCALE = 2
+MIN_TEXT_LENGTH_FOR_OCR = 30
+
 
 @dataclass
 class PageBlock:
-    page_num: int
-    heading: str
     text: str
-    is_heading: bool
+    page_num: int
+    is_heading: bool = False
 
-ELIGIBILITY_HEADINGS = [
-    r"eligibilit", r"pre[\s\-]?qualif", r"pq[c\b]", r"qualification",
-    r"technical\s+(qualification|requirement|criteria)", r"financial\s+(qualification|reqrement|criteria)",
-    r"experience\s+(requirement|criteria)", r"certif", r"bidder\s+requirement",
-    r"minimum\s+(requirement|criteria)", r"mandatory\s+(requirement|criteria)",
-    r"consortium", r"joint\s+venture", r"manpower", r"key\s+personnel",
-    r"net\s+worth", r"turnover", r"blacklist", r"debarr",
-    r"legal\s+(requirement|compliance)", r"document\s+required",
-    r"documents?\s+to\s+be\s+submitted", r"bid\s+(condition|requirement|eligibilit)",
-]
 
-SKIP_HEADINGS = [
-    r"scope\s+of\s+work", r"scope\s+of\s+service", r"payment\s+(term|schedule|condition)",
-    r"service\s+level\s+agreement", r"\bsla\b", r"penalty\s+clause",
-    r"liquidated\s+damage", r"warranty", r"maintenance", r"technical\s+specification",
-    r"functional\s+requirement", r"general\s+(term|condition)", r"contract\s+(term|condition)",
-    r"delivery\s+(term|schedule)",
-]
+RESEARCH_HEADINGS = {
+    "abstract",
+    "introduction",
+    "background",
+    "related work",
+    "literature review",
+    "problem statement",
+    "research objectives",
+    "objectives",
+    "methodology",
+    "materials and methods",
+    "proposed method",
+    "proposed approach",
+    "model architecture",
+    "network architecture",
+    "experiments",
+    "experimental setup",
+    "experimental results",
+    "results",
+    "discussion",
+    "ablation study",
+    "dataset",
+    "datasets",
+    "evaluation",
+    "conclusion",
+    "conclusions",
+    "limitations",
+    "future work",
+    "future directions",
+    "acknowledgements",
+    "acknowledgments",
+    "references",
+    "bibliography",
+}
 
-def is_heading(line: str) -> bool:
-    line = line.strip()
-    if not line or len(line) > 120:
+
+def normalize_text(text):
+    text = text.replace("\x00", " ")
+    text = text.replace("\u00ad", "")
+    text = re.sub(r"[ \t]+", " ", text)
+    text = re.sub(r"\s*\n\s*", "\n", text)
+
+    return text.strip()
+
+
+def normalize_heading(text):
+    text = normalize_text(text)
+    text = re.sub(r"\s+", " ", text)
+
+    return text.strip(" .:;-")
+
+
+def detect_heading(text):
+    text = normalize_heading(text)
+
+    if not text or len(text) > 150:
         return False
-    if re.match(r"^(section\s+)?\d+(\.\d+)*[\s\.\)]+\S", line, re.I):
+
+    words = text.split()
+
+    if len(words) > 18:
+        return False
+
+    normalized = text.lower()
+
+    # Exact known academic headings.
+    if normalized in RESEARCH_HEADINGS:
         return True
-    if line.isupper() and 3 <= len(line) <= 100:
+
+    # Roman numeral headings:
+    # III. PROPOSED METHOD
+    # IV. EXPERIMENTS
+    if re.match(
+        r"^[IVXLCDM]+\s*[\.\)]\s+[A-Z]",
+        text
+    ):
         return True
-    words = line.split()
-    if len(words) <= 8 and not line.endswith((".", ",", ";", ":")):
-        if sum(1 for w in words if w[0].isupper()) / len(words) >= 0.6:
-            return True
+
+    # Numbered headings:
+    # 1. Introduction
+    # 1.1 Dataset
+    # 2) Experimental Setup
+    # 3.2 Evaluation Metrics
+    if re.match(
+        r"^\d+(?:\.\d+)*\s*[\.\)]\s+[A-Z]",
+        text
+    ):
+        return True
+
+    # Lettered subsections:
+    # A. Notations
+    # B. Medical Transformer Network
+    if re.match(
+        r"^[A-Z]\s*[\.\)]\s+[A-Z]",
+        text
+    ):
+        return True
+
+    # Uppercase academic section headings.
+    if text.isupper() and 1 < len(words) <= 15:
+        return True
+
+    # Title-case headings without numbering.
+    if normalized in {
+        "pretraining medical transformer",
+        "experimental setup",
+        "brain disease diagnosis",
+        "brain age prediction",
+        "brain tumor segmentation",
+        "evaluation metrics",
+        "implementation details",
+        "downstream tasks",
+        "data preprocessing",
+    }:
+        return True
+
     return False
 
-def matches(text: str, patterns: list) -> bool:
-    t = text.lower()
-    return any(re.search(p, t) for p in patterns)
 
-def is_eligibility_heading(h: str) -> bool:
-    return matches(h, ELIGIBILITY_HEADINGS)
+def extract_with_ocr(page):
+    pix = page.get_pixmap(
+        matrix=fitz.Matrix(OCR_SCALE, OCR_SCALE),
+        alpha=False
+    )
 
-def is_skip_heading(h: str) -> bool:
-    return matches(h, SKIP_HEADINGS)
+    image = Image.open(BytesIO(pix.tobytes("png")))
 
-def ocr_page(page) -> str:
-    try:
-        import pytesseract
-        from PIL import Image
-        import io
-        if TESSERACT_PATH:
-            pytesseract.pytesseract.tesseract_cmd = TESSERACT_PATH
-        pix = page.get_pixmap(dpi=300)
-        img = Image.open(io.BytesIO(pix.tobytes("png")))
-        text = pytesseract.image_to_string(img, lang="eng")
-        return text
-    except ImportError:
-        print("pytesseract not installed — skipping OCR for scanned page.\n"
-              "Install: pip install pytesseract pillow\n"
-              "And Tesseract: https://github.com/UB-Mannheim/tesseract/wiki",
-              file=sys.stderr)
-        return ""
-    except Exception as e:
-        print(f"OCR failed on page {page.number + 1}: {e}", file=sys.stderr)
-        return ""
+    if TESSERACT_PATH:
+        pytesseract.pytesseract.tesseract_cmd = TESSERACT_PATH
 
-def extract_pages(pdf_path: str) -> list[PageBlock]:
-    blocks = []
-    doc = fitz.open(pdf_path)
-    total = doc.page_count
-    print(f"→ {total} pages", file=sys.stderr)
+    return pytesseract.image_to_string(
+        image,
+        config="--psm 3"
+    )
 
-    scanned_count = 0
-    current_heading = ""
 
-    for page in doc:
-        text = page.get_text()
-        if not text.strip():
-            scanned_count += 1
-            text = ocr_page(page)
+def extract_page_text(page):
+    page_blocks = page.get_text("blocks", sort=True)
 
-        if not text:
+    text_parts = []
+
+    for block in page_blocks:
+        if len(block) <= 4:
             continue
 
-        for line in text.split("\n"):
-            line = line.strip()
-            if not line:
+        block_text = normalize_text(block[4])
+
+        if block_text:
+            text_parts.append(block_text)
+
+    page_text = "\n\n".join(text_parts)
+
+    # OCR fallback for scanned or nearly empty pages.
+    if len(page_text.strip()) < MIN_TEXT_LENGTH_FOR_OCR:
+        try:
+            ocr_text = extract_with_ocr(page)
+
+            if len(ocr_text.strip()) > len(page_text.strip()):
+                page_text = ocr_text
+
+        except Exception as error:
+            print(
+                f"OCR warning on page {page.number + 1}: {error}"
+            )
+
+    return page_text
+
+
+def extract_pages(pdf_path):
+    blocks = []
+
+    try:
+        doc = fitz.open(pdf_path)
+
+    except Exception as error:
+        raise ValueError(
+            f"Unable to open PDF file: {error}"
+        ) from error
+
+    try:
+        if doc.is_encrypted:
+            raise ValueError(
+                "The PDF is password-protected and cannot be extracted."
+            )
+
+        for page_index, page in enumerate(doc):
+            page_number = page_index + 1
+
+            page_text = extract_page_text(page)
+
+            if not page_text.strip():
+                print(
+                    f"Warning: No text extracted from page {page_number}."
+                )
                 continue
-            if is_heading(line):
-                current_heading = line
-            blocks.append(PageBlock(page.number + 1, current_heading, line, is_heading(line)))
 
-    if scanned_count > 0:
-        print(f"→ {scanned_count} scanned pages processed via OCR", file=sys.stderr)
+            paragraphs = re.split(
+                r"\n\s*\n",
+                page_text
+            )
 
-    doc.close()
+            for paragraph in paragraphs:
+                paragraph = normalize_text(paragraph)
+
+                if not paragraph:
+                    continue
+
+                lines = [
+                    line.strip()
+                    for line in paragraph.splitlines()
+                    if line.strip()
+                ]
+
+                for line in lines:
+                    line = normalize_text(line)
+
+                    if not line:
+                        continue
+
+                    blocks.append(
+                        PageBlock(
+                            text=line,
+                            page_num=page_number,
+                            is_heading=detect_heading(line)
+                        )
+                    )
+
+    finally:
+        doc.close()
+
+    pages_extracted = len({
+        block.page_num for block in blocks
+    })
+
+    heading_count = sum(
+        1 for block in blocks if block.is_heading
+    )
+
+    print(
+        f"Extracted text from {pages_extracted} pages."
+    )
+    print(
+        f"Total text blocks: {len(blocks)}"
+    )
+    print(
+        f"Detected headings: {heading_count}"
+    )
+
+    if not blocks:
+        raise ValueError(
+            "No text could be extracted from the PDF. "
+            "Check the PDF or install Tesseract OCR for scanned documents."
+        )
+
     return blocks

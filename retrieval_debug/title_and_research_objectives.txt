@@ -1,0 +1,261 @@
+
+[Passage 1]
+Pages: 3-4
+Section: C. Fully Supervised Pretraining
+
+SSL has recently gained attention in the field of medical
+imaging,
+aiming
+at
+learning
+image
+representation
+from
+unlabeled data [12], [14], [15], [16], [17]. The key challenge
+for SSL is to define a suitable proxy task from the unlabeled
+dataset. For example, proxy tasks in computer vision include
+colorization that recovers a colored image from a gray-scale
+image [35], [36], image restoration that restores the shuffled
+small regions within an image to their original position in
+the image [37], and contrastive learning [38]. In the medical
+imaging domain, [16], [17] introduced a proxy task of 3-D
+representation learning by recovering a rearranged and rotated
+Rubik’s cube. Taleb et al. [12] proposed a set of five 3-D
+self-supervised tasks for medical imaging, namely, contrastive
+predictive coding, rotation prediction, jigsaw puzzles, relative
+As there are few annotated datasets in the medical imaging
+domain, modern approaches have used the pretrained model
+that is trained using the ImageNet dataset containing over
+Authorized licensed use limited to: Netaji Subhas University of Technology New Delhi. Downloaded on September 02,2026 at 09:53:56 UTC from IEEE Xplore. Restrictions apply.
+17782
+
+
+[Passage 2]
+Pages: 10-10
+Section: V. CONCLUSION
+
+(PET), as well as other clinical or scientific tasks.
+for image recognition at scale,” 2020, arXiv:2010.11929.
+[21] A. Vaswani et al., “Attention is all you need,” in Proc. Adv. Neural Inf.
+Process. Syst., vol. 30, 2017, pp. 1–11.
+[22] J. Chen et al., “TransUNet: Transformers make strong encoders for
+medical image segmentation,” 2021, arXiv:2102.04306.
+[23] A. Hatamizadeh, V. Nath, Y. Tang, D. Yang, H. R. Roth, and D. Xu,
+
+
+[Passage 3]
+Pages: 10-10
+Section: V. CONCLUSION
+
+Genesis,” Med. Image Anal., vol. 67, Jan. 2021, Art. no. 101840.
+[15] N. Tajbakhsh et al., “Surrogate supervision for medical image analysis:
+Effective deep learning from limited quantities of labeled data,” in Proc.
+IEEE 16th Int. Symp. Biomed. Imag. (ISBI), Apr. 2019, pp. 1251–1255.
+[16] X. Zhuang, Y. Li, Y. Hu, K. Ma, Y. Yang, and Y. Zheng, “Self-supervised
+feature learning for 3D medical images by playing a Rubik’s cube,” in
+Proc. Int. Conf. Med. Image Comput. Comput.-Assist. Intervent. Cham,
+Switzerland: Springer, Oct. 2019, pp. 420–428.
+[17] J. Zhu, Y. Li, Y. Hu, K. Ma, S. K. Zhou, and Y. Zheng, “Rubik’s Cube+:
+A self-supervised feature learning framework for 3D medical image
+analysis,” Med. Image Anal., vol. 64, Aug. 2020, Art. no. 101746.
+[18] H. R. Roth et al., “A new 2.5D representation for Lymph Node detection
+using random sets of deep convolutional neural network observations,” in
+Proc. Int. Conf. Med. Image Comput. Comput.-Assist. Intervent. Cham,
+Switzerland: Springer, 2014, pp. 520–527.
+[19] A. Prasoon, K. Petersen, C. Igel, F. Lauze, E. Dam, and M. Nielsen,
+“Deep feature learning for knee cartilage segmentation using a
+triplanar convolutional neural network,” in Proc. Int. Conf. Med. Image
+Comput. Comput.-Assist. Intervent. Cham, Switzerland: Springer, 2013,
+pp. 246–253.
+[20] A. Dosovitskiy et al., “An image is worth 16 × 16 words: Transformers
+In this work, we proposed a novel transfer learning
+framework, called Medical Transformer, which effectively
+models 3-D volumetric images in the form of a sequence
+of 2-D image slices. To learn high-level volumetric rep-
+resentations, we took a multiview approach that leveraged
+plenty of information from three planes of a volume image,
+while providing parameter-efficient training. As a result of
+evaluating our pretrained model on brain disease diagnosis,
+brain age prediction, and brain tumor segmentation tasks, our
+Medical Transformer outperformed the SOTA transfer learning
+methods, efficiently reducing the number of parameters by
+up to 92% for classification and regression tasks and 97%
+for segmentation. Finally, it is noteworthy that our proposed
+framework can be applied to other types of 3-D
+
+
+[Passage 4]
+Pages: 1-2
+Section: I. INTRODUCTION
+
+Eunji Jun was with the Department of Brain and Cognitive Engineering,
+Korea University, Seoul 02841, Republic of Korea. She is now with the
+Institute of Advanced Technology Development, Hyundai Motor Group,
+Hwaseong-si, Gyeonggi-do 13529, Republic of Korea (e-mail: ejjun@
+hyundai.com).
+Seungwoo Jeong and Da-Woon Heo are with the Department of Artificial
+Intelligence, Korea University, Seoul 02841, Republic of Korea (e-mail:
+sw_jeong@korea.ac.kr; daheo@korea.ac.kr).
+Heung-Il Suk is with the Department of Artificial Intelligence and the
+Department of Brain and Cognitive Engineering, Korea University, Seoul
+02841, Republic of Korea (e-mail: hisuk@korea.ac.kr).
+This
+article
+has
+supplementary
+downloadable
+material
+available
+at
+https://doi.org/10.1109/TNNLS.2023.3308712, provided by the authors.
+Digital Object Identifier 10.1109/TNNLS.2023.3308712
+To build a source model directly from 3-D medical volume
+data, recent works have pretrained their models for target tasks
+such as brain parsing and organ segmentation using labeled
+datasets [8], [9]. However, these models have been pretrained
+for specific applications using only a small set of data and are
+therefore unsuitable to be used as the source model envisioned
+in this study. Chen et al. [9] built a large-scale dataset from a
+collection of eight annotated medical datasets and pretrained
+the 3-D residual network for the segmentation task. Although
+2162-237X © 2023 IEEE. Personal use is permitted, but republication/redistribution requires IEEE permission.
+See https://www.ieee.org/publications/rights/index.html for more information.
+Authorized licensed use limited to: Netaji Subhas University of Technology New Delhi. Downloaded on September 02,2026 at 09:53:56 UTC from IEEE Xplore. Restrictions apply.
+17780
+
+
+[Passage 5]
+Pages: 11-11
+Section: D. Rueckert, “Self-supervised learning for medical image analysis using
+
+“Fast robust automated brain extraction,” Human Brain
+Mapping, vol. 17, no. 3, pp. 143–155, Nov. 2002.
+[45] M. Jenkinson and S. Smith, “A global optimisation method for robust
+affine registration of brain images,” Med. Image Anal., vol. 5, no. 2,
+pp. 143–156, Jun. 2001.
+[46] M. Jenkinson, P. Bannister, M. Brady, and S. Smith, “Improved
+
+
+[Passage 6]
+Pages: 6-7
+Section: 1) Pretraining Medical Transformer: To build a large-scale
+
+brain MRI dataset, we collected T1-weighted sMRI scans of
+1783 normal, healthy subjects from IXI (#=566), Cam-CAN
+(#=653), and ABIDE (#=564) datasets. Only subjects who
+are 13 years of age or older are considered in ABIDE I and
+ABIDE II. For preprocessing, we conducted Brain ExTraction
+(BET) [44] to remove areas other than the brain from
+images (e.g., neck, skull). FMRIB linear image registration
+toolkit (FLIRT) [45], [46] was used to remove global linear
+differences over the images such as global translation, scale,
+and rotation differences. Finally, each 3D MRI volume of
+193 × 229 × 193 in size was average-pooled into a size of
+96 × 114 × 96 to reduce memory requirements. To handle
+the data variation problems, i.e., the domain shift caused by
+In this section, we evaluated the performance of the
+proposed Medical Transformer on three medical tasks on
+publicly available brain MRI datasets. To demonstrate the
+superiority of our proposed method, we compared the results
+of three tasks with other SOTA methods in the literature, i.e.,
+I3D [7], NiftyNet [8], MedicalNet [9], and 3-D self-supervised
+Authorized licensed use limited to: Netaji Subhas University of Technology New Delhi. Downloaded on September 02,2026 at 09:53:56 UTC from IEEE Xplore. Restrictions apply.
+JUN et al.: MEDICAL TRANSFORMER: UNIVERSAL ENCODER FOR 3-D BRAIN MRI ANALYSIS
+17785
+
+
+[Passage 7]
+Pages: 1-1
+Section: I. INTRODUCTION
+
+scale natural image datasets such as ImageNet, and then
+fine-tune the model on small-sized medical imaging data [4],
+[5]. This approach yields better performance than the random
+initial-based training strategy, especially when a small set
+of samples is available, but the 3-D volume data were
+split into 2-D slices from three planes and pretrained by
+2-D models without recovering the 3-D-form representations,
+which inevitably caused the loss of the 3-D spatial information.
+A later study [6] resolved this issue by exploiting the 3-D
+publicly available models, e.g., recurrent neural networks,
+trained using the 3-D Kinetics dataset [7].
+Manuscript received 9 July 2022; revised 29 January 2023 and 11 June
+2023; accepted 8 August 2023. Date of publication 22 September 2023; date
+of current version 3 December 2024. This work was supported in part by
+the National Research Foundation of Korea (NRF) grant funded by the Korea
+Government [Ministry of Science and ICT (MSIT)] (Development of Deep
+Learning Techniques for Data-Driven Medical Knowledge Graph Generation
+and Interpretable Multi-Modal Electronic Health Records Analysis) under
+Grant
+2022R1A2C2006865;
+in
+part
+the
+Institute
+of
+Information
+and
+Communications Technology Planning and Evaluation (IITP) grant funded
+by the Korea Government (MSIT) [(Part 2) Few-Shot Learning of Causal
+Inference in Vision and Language for Decision Making] under Grant 2022-
+0-00959; and in part by the Department of Artificial Intelligence, Korea
+University, under Grant 2019-0-00079. (Corresponding author: Heung-Il Suk.)
+However, despite having the same 3-D structure, it is
+worth emphasizing that the medical dataset of interest is
+very different from the natural images benchmark datasets in
+computer vision. Medical imaging data focus on specific parts
+of the body for clinical purposes, resulting in sophisticated
+yet recurrent patterns. Learning a 3-D medical image network
+transferred from a natural scene video without considering
+this characteristic leads to a strong bias in medical image
+analysis. Thus, it is necessary to create a source model
+for transfer learning by directly using the medical imaging
+datasets capable of learning subtle
+
+
+[Passage 8]
+Pages: 3-3
+Section: MODELING APPROACH, MODALITY, SOURCE DATASET, PROXY TASK, AND SUPERVISION
+
+learning. For training the source model from a
+large-scale dataset, [9] aggregated eight annotated medical
+datasets and used them to pretrain a 3-D residual network
+for a segmentation task.
+These
+aforementioned
+fully
+supervised
+pretraining
+approaches demand massive, high-quality annotated datasets
+to obtain the source models for transfer learning. In contrast,
+
+
+[Passage 9]
+Pages: 3-3
+Section: D. Self-Supervised Pretraining
+
+To handle 3-D medical imaging data, either a 2-D approach
+is used to learn the 2-D context slice for a specific plane [25],
+[26] or a 3-D approach is used to directly learn the 3-D
+volumetric image [27], [28]. However, the former does not
+model 3-D contextual information well, while the latter
+involves high computational costs and memory consumption.
+Accordingly, 2.5-D approaches, e.g., training 2-D networks
+from three orthogonal planes and finally combining the results,
+have been proposed. Various methods exist depending on
+how the results are combined. For example, [29] applied 3-D
+isotropic Gaussian filtering to propagate the 2-D slice-based
+probabilities to 3-D by taking local 3-D neighborhoods into
+account. Roth et al. [18] and Prasoon et al. [19] obtained a
+combined output by concatenating the outputs of the final
+layer in three independent CNNs and feeding the result into a
+softmax classifier. However, these methods have limitations in
+that these planewise features are not effectively integrated at a
+higher level; they are simply concatenated without providing
+volumetric features. In contrast, our proposed 2.5-D method
+provides volumetric features by combining slicewise features
+from three planes. This enables modeling 3-D contextual
+information, retaining local spatial characteristics by fully
+integrating all the features from three planes. Consequently,
+it can be applied to various downstream tasks including
+volumetric tasks such as segmentation.

@@ -1,114 +1,138 @@
-# Tender-Eligibility-Extractor
 
-Extracts every bidder eligibility requirement from a government tender PDF using a local RAG pipeline. Runs fully offline.
+# ResearchPaperAnalyzer
 
----
+ResearchPaperAnalyzer is a Python-based research paper analysis system that uses Retrieval-Augmented Generation (RAG), semantic search and a locally running Large Language Model (LLM) to extract meaningful insights from research papers in PDF format.
 
-## How it works
+## Features
 
-1. Extracts text from the PDF (with OCR fallback for scanned pages)
-2. Chunks and embeds text using `BAAI/bge-large-en-v1.5`
-3. Retrieves the most relevant chunks via FAISS vector search
-4. Sends context to a local LLM via Ollama
-5. Outputs a structured JSON file of all eligibility requirements
+- Extracts text from research paper PDFs.
+- Supports OCR for scanned PDF pages.
+- Splits extracted text into smaller chunks.
+- Generates semantic embeddings using BGE.
+- Uses FAISS for efficient similarity search.
+- Retrieves relevant research paper sections.
+- Uses Ollama and Qwen3 to generate structured analysis.
+- Exports results in JSON format.
 
----
+## Architecture
 
-## Requirements
+PDF Input
+   ↓
+Text Extraction and OCR
+   ↓
+Text Chunking
+   ↓
+BGE Embeddings
+   ↓
+FAISS Vector Database
+   ↓
+Relevant Context Retrieval
+   ↓
+Ollama LLM (Qwen3)
+   ↓
+Structured JSON Output
 
-### System dependencies
+## Technologies Used
 
-**Ollama** — runs the LLM locally
-- Download and install from https://ollama.com
-- Pull the model:
-  ```bash
-  ollama pull qwen3:14b-instruct
-  ```
-- Start the server:
-  ```bash
-  ollama serve
-  ```
+- Python
+- PyMuPDF
+- Tesseract OCR
+- Sentence Transformers
+- BAAI/bge-small-en-v1.5
+- FAISS
+- Ollama
+- Qwen3:4b
+- NumPy
 
-**Tesseract OCR** — only needed for scanned PDFs
-- Windows: https://github.com/UB-Mannheim/tesseract/wiki
-- Linux: `sudo apt install tesseract-ocr`
-- After installing on Windows, update the path in `pdf_extractor.py`:
-  ```python
-  TESSERACT_PATH = r'C:\path\to\tesseract.exe'
-  ```
+## Installation
 
----
+### 1. Clone the repository
 
-### Python dependencies
+```bash
+git clone https://github.com/AniketSing23/ResearchPaperAnalyzer.git
+cd ResearchPaperAnalyzer
+```
 
-Requires Python 3.10+
+### 2. Create virtual environment
+
+```bash
+python -m venv venv
+```
+
+### 3. Activate virtual environment
+
+Windows PowerShell:
+
+```powershell
+.\venv\Scripts\Activate.ps1
+```
+
+### 4. Install dependencies
 
 ```bash
 pip install -r requirements.txt
 ```
 
-```
-pymupdf>=1.23.0
-sentence-transformers>=3.0.0
-faiss-cpu>=1.7.4
-numpy>=1.24.0
-tqdm>=4.66.0
-pytesseract>=0.3.10
-Pillow>=10.0.0
+### 5. Install Ollama
+
+Download Ollama from:
+
+https://ollama.com/
+
+Download the required model:
+
+```bash
+ollama pull qwen3:4b
 ```
 
----
+Make sure Ollama is running.
 
 ## Usage
 
+Run the analyzer:
+
 ```bash
-python main.py path/to/tender.pdf
+python main.py "research_paper.pdf"
 ```
 
-Output is saved as `<tender_name>_eligibility.json` in the same directory.
+Specify an output filename:
 
-**Optional flags:**
 ```bash
-python main.py path/to/tender.pdf --output results.json
+python main.py "research_paper.pdf" --output "analysis.json"
 ```
 
----
+## Analysis Output
 
-## Output format
+The generated JSON contains:
 
-```json
-{
-  "document": "tender.pdf",
-  "model": "qwen3:14b-instruct",
-  "total_requirements": 37,
-  "requirements": [
-    {
-      "requirement": "Average Annual Financial Turnover during the last 3 financial years should be at least Rs. 63.30 Crore.",
-      "page": 4,
-      "section": "Financial"
-    }
-  ],
-  "metadata": {
-    "pages_processed": 73,
-    "chunks_retrieved": 50,
-    "tokens_sent": 5500,
-    "time_seconds": 55.2
-  }
-}
+- Title
+- Research objective
+- Problem statement
+- Methodology
+- Algorithms and technologies
+- Dataset
+- Key findings
+- Contributions
+- Limitations
+- Future scope
+- Conclusion
+
+## Project Structure
+
+```text
+ResearchPaperAnalyzer/
+│
+├── main.py
+├── pdf_extractor.py
+├── chunker.py
+├── vector_store.py
+├── retriever.py
+├── llm_caller.py
+├── requirements.txt
+├── README.md
+└── .gitignore
 ```
 
----
+## Note
 
-## File structure
-
-```
-RAG/
-├── main.py            # Entry point
-├── pdf_extractor.py   # PDF text extraction + OCR fallback
-├── chunker.py         # Text chunking with eligibility boosting
-├── vector_store.py    # BGE embeddings + FAISS index
-├── retriever.py       # Multi-query retrieval
-├── llm_caller.py      # Ollama API call
-└── requirements.txt
-```
-**Slow generation** — check `ollama ps` to confirm the model is running. If PROCESSOR shows `CPU/GPU` split instead of `100% GPU`, your GPU has insufficient VRAM for the model. Either free VRAM from other processes or switch to `qwen3:8b-instruct`.
+The system analyzes information retrieved from the PDF. Results may be incomplete if relevant information is not included in the retrieved excerpts. Always verify generated findings against the original research paper.
