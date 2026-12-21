@@ -9,4 +9,6 @@ __pycache__/
 # Research paper and generated outputs
 *.pdf
 *_analysis.json
+analysis.json
+analysis_*.json
 retrieval_debug/

@@ -1,138 +1,41 @@
-
 # ResearchPaperAnalyzer
 
-ResearchPaperAnalyzer is a Python-based research paper analysis system that uses Retrieval-Augmented Generation (RAG), semantic search and a locally running Large Language Model (LLM) to extract meaningful insights from research papers in PDF format.
+Local PDF research paper analysis with section-aware text extraction, BGE embeddings, FAISS retrieval and Ollama JSON generation. It runs on CPU and does not use a hosted API.
 
-## Features
+## Requirements
 
-- Extracts text from research paper PDFs.
-- Supports OCR for scanned PDF pages.
-- Splits extracted text into smaller chunks.
-- Generates semantic embeddings using BGE.
-- Uses FAISS for efficient similarity search.
-- Retrieves relevant research paper sections.
-- Uses Ollama and Qwen3 to generate structured analysis.
-- Exports results in JSON format.
+- Windows 11 and Python 3.12
+- Ollama installed and running locally with `qwen2.5:3b` available
+- Tesseract OCR installed and on `PATH` for scanned pages (optional)
 
-## Architecture
-
-PDF Input
-   ↓
-Text Extraction and OCR
-   ↓
-Text Chunking
-   ↓
-BGE Embeddings
-   ↓
-FAISS Vector Database
-   ↓
-Relevant Context Retrieval
-   ↓
-Ollama LLM (Qwen3)
-   ↓
-Structured JSON Output
-
-## Technologies Used
-
-- Python
-- PyMuPDF
-- Tesseract OCR
-- Sentence Transformers
-- BAAI/bge-small-en-v1.5
-- FAISS
-- Ollama
-- Qwen3:4b
-- NumPy
-
-## Installation
-
-### 1. Clone the repository
-
-```bash
-git clone https://github.com/AniketSing23/ResearchPaperAnalyzer.git
-cd ResearchPaperAnalyzer
-```
-
-### 2. Create virtual environment
-
-```bash
-python -m venv venv
-```
-
-### 3. Activate virtual environment
-
-Windows PowerShell:
+## Setup
 
 ```powershell
+python -m venv venv
 .\venv\Scripts\Activate.ps1
-```
-
-### 4. Install dependencies
-
-```bash
+python -m pip install --upgrade pip
 pip install -r requirements.txt
+ollama pull qwen2.5:3b
 ```
 
-### 5. Install Ollama
+The first run downloads `BAAI/bge-small-en-v1.5` from Hugging Face. Install Ollama from [ollama.com/download](https://ollama.com/download). On Windows, launch Ollama from the Start menu; its local server normally runs in the background. Then run `ollama pull qwen2.5:3b` in PowerShell. The analyzer checks Ollama's local API at `http://localhost:11434` and reports an error if it cannot connect.
 
-Download Ollama from:
+## Run
 
-https://ollama.com/
-
-Download the required model:
-
-```bash
-ollama pull qwen3:4b
+```powershell
+python main.py "path\to\your-paper.pdf"
 ```
 
-Make sure Ollama is running.
+By default, output is written in the current working directory as `<paper>_analysis.json`. Choose another path with:
 
-## Usage
-
-Run the analyzer:
-
-```bash
-python main.py "research_paper.pdf"
+```powershell
+python main.py "paper.pdf" --output "analysis.json"
 ```
 
-Specify an output filename:
+The output has a `document`, `model`, `analysis` and `metadata` object. `analysis` contains title, objective, problem, methodology, algorithms and technologies, datasets, findings, contributions, limitations, future scope and conclusion. Unsupported fields use `Not specified in the provided paper`.
 
-```bash
-python main.py "research_paper.pdf" --output "analysis.json"
-```
+## Pipeline notes
 
-## Analysis Output
+PDF text is read in column order where a two-column layout is detected; near-empty pages use Tesseract when available. Paragraph blocks are grouped under detected headings and reference/acknowledgement sections are excluded. BGE passage vectors are generated once, category queries are embedded as a batch, and cosine similarity is searched through FAISS. Retrieval contexts are bounded before the local LLM call. Debug retrieval contexts are written to `retrieval_debug/` for inspection.
 
-The generated JSON contains:
-
-- Title
-- Research objective
-- Problem statement
-- Methodology
-- Algorithms and technologies
-- Dataset
-- Key findings
-- Contributions
-- Limitations
-- Future scope
-- Conclusion
-
-## Project Structure
-
-```text
-ResearchPaperAnalyzer/
-│
-├── main.py
-├── pdf_extractor.py
-├── chunker.py
-├── vector_store.py
-├── retriever.py
-├── llm_caller.py
-├── requirements.txt
-├── README.md
-└── .gitignore
-```
-
-## Note
-
-The system analyzes information retrieved from the PDF. Results may be incomplete if relevant information is not included in the retrieved excerpts. Always verify generated findings against the original research paper.
+The PDF parser and OCR cannot perfectly recover every unusual layout or image-only table. Check extracted numerical results against the paper when the source has complex tables or scans.

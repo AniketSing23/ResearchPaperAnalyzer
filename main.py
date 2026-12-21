@@ -1,6 +1,7 @@
 
 import argparse
 import json
+import re
 import time
 from pathlib import Path
 
@@ -9,9 +10,10 @@ from chunker import build_chunks
 from vector_store import VectorStore
 
 from retriever import (
-    retrieve,
-    retrieve_for_category,
-    format_context
+    retrieve_all_categories,
+    select_chunks,
+    format_context,
+    select_stage_chunks
 )
 
 from llm_caller import get_client, call, MODEL
@@ -34,7 +36,7 @@ ARRAY_FIELDS = [
     "future_scope"
 ]
 
-MISSING = "Not specified in the provided excerpts"
+MISSING = "Not specified in the provided paper"
 
 
 def validate_analysis(data):
@@ -68,7 +70,7 @@ def validate_analysis(data):
     return validated
 
 
-def build_stage_contexts(vector_store):
+def build_stage_contexts(vector_store, all_results):
     """
     Retrieve separate passages for each extraction stage.
     Preserve retrieval relevance instead of sorting all passages
@@ -85,19 +87,19 @@ def build_stage_contexts(vector_store):
         "methodology and architecture": [
             "methodology",
             "architecture",
-            "algorithms"
+            "algorithms",
+            "pretraining_dataset"
         ],
 
-        "datasets": [
-            "pretraining_dataset",
-            "evaluation_dataset"
-        ],
+        "pretraining datasets": ["pretraining_dataset"],
+        "evaluation datasets": ["evaluation_dataset"],
 
-        "experimental findings and contributions": [
+        "experimental findings": [
             "experiments",
-            "results",
-            "contributions"
+            "results"
         ],
+
+        "contributions": ["contributions", "methodology", "objective"],
 
         "limitations, future scope and conclusion": [
             "limitations",
@@ -111,32 +113,131 @@ def build_stage_contexts(vector_store):
     for stage_name, categories in stage_categories.items():
         print(f"\nRetrieving passages for {stage_name}...")
 
-        combined_chunks = []
-        seen_ids = set()
+        combined_chunks = select_stage_chunks(
+            categories,
+            all_results,
+            per_category=10 if "datasets" in stage_name or "methodology" in stage_name else 6
+        )
 
-        for category in categories:
-            chunks = retrieve_for_category(
-                vector_store,
-                category
+        if stage_name == "title and research objectives":
+            abstract_chunks = [
+                chunk for chunk in vector_store.chunks
+                if chunk.page_start <= 1 <= chunk.page_end
+                and "abstract" in chunk.text.lower()
+            ]
+            abstract_ids = {chunk.chunk_id for chunk in abstract_chunks}
+            combined_chunks = abstract_chunks + [
+                chunk for chunk in combined_chunks
+                if chunk.chunk_id not in abstract_ids
+            ]
+        elif stage_name in {"pretraining datasets", "evaluation datasets"}:
+            if stage_name == "pretraining datasets":
+                usage_pattern = r"pretrain(?:ed|ing)?|pre-training|training corpus|training dataset|we (?:collected|compiled|assembled|used)|trained on|data were collected"
+            else:
+                usage_pattern = r"evaluat(?:e|ed|ion)|test(?:ed|ing)?|validat(?:e|ed|ion)|fine[ -]?tun(?:e|ed|ing)|we (?:used|evaluated|tested|applied)|data were used|samples?"
+            data_anchors = [
+                chunk for chunk in vector_store.chunks
+                if re.search(r"dataset|cohort|subjects?|samples?|scans?", chunk.text, re.IGNORECASE)
+                and re.search(usage_pattern, chunk.text, re.IGNORECASE)
+                and (
+                    stage_name == "pretraining datasets"
+                    or re.search(r"evaluat|test|validat|fine[ -]?tun|task|experiment", chunk.text, re.IGNORECASE)
+                )
+            ]
+            anchor_ids = {chunk.chunk_id for chunk in data_anchors}
+            combined_chunks = data_anchors + [
+                chunk for chunk in combined_chunks if chunk.chunk_id not in anchor_ids
+            ]
+        elif stage_name == "methodology and architecture":
+            architecture_anchors = [
+                chunk for chunk in vector_store.chunks
+                if re.search(
+                    r"(?:proposed|our) (?:model|method|approach|system|framework|architecture) (?:consists|comprises|uses|includes|contains)|(?:model|method|approach|system|framework) consists of",
+                    chunk.text,
+                    re.IGNORECASE
+                )
+            ]
+            architecture_ids = {chunk.chunk_id for chunk in architecture_anchors}
+            combined_chunks = architecture_anchors + [
+                chunk for chunk in combined_chunks if chunk.chunk_id not in architecture_ids
+            ]
+        elif stage_name == "experimental findings":
+            quantitative_anchors = [
+                chunk for chunk in vector_store.chunks
+                if re.search(r"\b\d+(?:[,.]\d+)*(?:%|\b)", chunk.text)
+                and re.search(
+                    r"accuracy|precision|recall|f1\b|auc\b|score|error|loss|metric|performance|improv|reduc|increase|decrease|sample|parameter|runtime|latency|throughput|result|outperform",
+                    chunk.text,
+                    re.IGNORECASE
+                )
+            ]
+            quantitative_ids = {chunk.chunk_id for chunk in quantitative_anchors}
+            combined_chunks = quantitative_anchors + [
+                chunk for chunk in combined_chunks if chunk.chunk_id not in quantitative_ids
+            ]
+        elif stage_name == "limitations, future scope and conclusion":
+            conclusion_chunks = [
+                chunk for chunk in vector_store.chunks
+                if any(term in (chunk.heading or "").lower()
+                       for term in ("conclusion", "limitations", "future work", "future directions"))
+            ]
+            conclusion_ids = {chunk.chunk_id for chunk in conclusion_chunks}
+            combined_chunks = conclusion_chunks + [
+                chunk for chunk in combined_chunks
+                if chunk.chunk_id not in conclusion_ids
+            ]
+        elif stage_name == "contributions":
+            explicit_contribution_chunks = [
+                chunk for chunk in vector_store.chunks
+                if (
+                    "main contributions" in chunk.text.lower()
+                    or re.search(
+                        r"(?:^|\n)\s*[1-5][).]\s*(?:we propose|we develop|we introduce|our study|to the best of our knowledge|upon evaluating)",
+                        f"{chunk.heading}\n{chunk.text}",
+                        re.IGNORECASE
+                    )
+                )
+            ]
+            contribution_ids = {chunk.chunk_id for chunk in explicit_contribution_chunks}
+            combined_chunks = explicit_contribution_chunks + [
+                chunk for chunk in combined_chunks
+                if chunk.chunk_id not in contribution_ids
+            ]
+
+        preferred_headings = {
+            "methodology and architecture": [
+                "proposed method", "architecture", "pretraining", "experimental settings"
+            ],
+            "pretraining datasets": [
+                "proposed method", "pretraining", "experimental settings", "dataset"
+            ],
+            "evaluation datasets": [
+                "experimental settings", "cohort", "target tasks", "downstream", "dataset"
+            ],
+            "experimental findings": ["results", "experiments", "target tasks"],
+            "contributions": ["proposed method", "contributions", "abstract", "conclusion"],
+            "limitations, future scope and conclusion": ["conclusion", "limitations", "future"]
+        }.get(stage_name, [])
+        if preferred_headings:
+            combined_chunks.sort(
+                key=lambda chunk: sum(
+                    term in (chunk.heading or "").lower()
+                    for term in preferred_headings
+                ),
+                reverse=True
             )
-
-            for chunk in chunks:
-                if chunk.chunk_id not in seen_ids:
-                    combined_chunks.append(chunk)
-                    seen_ids.add(chunk.chunk_id)
 
         if not combined_chunks:
             raise ValueError(
                 f"No chunks retrieved for stage: {stage_name}"
             )
 
-        # Keep the retrieval ranking rather than reordering by page.
-        stage_contexts[stage_name] = format_context(
-            combined_chunks
-        )
+        # Interleaving above reserves evidence for every query category.
+        context_limit = 14000 if "datasets" in stage_name else 12000 if "methodology" in stage_name else 10000
+        stage_contexts[stage_name] = format_context(combined_chunks)[:context_limit]
 
         print(
-            f"Retrieved {len(combined_chunks)} unique chunks "
+            f"Retrieved {len(combined_chunks)} balanced chunks "
             f"for {stage_name}."
         )
 
@@ -195,14 +296,15 @@ def analyze_pdf(pdf_path, output_path):
 
     print("\n4. Retrieving relevant research sections...")
 
-    retrieved_chunks = retrieve(vector_store)
+    all_results = retrieve_all_categories(vector_store)
+    retrieved_chunks = select_chunks(all_results, vector_store)
 
     if not retrieved_chunks:
         raise ValueError("No relevant chunks were retrieved.")
 
     print("\nCreating separate contexts for extraction stages...")
 
-    stage_contexts = build_stage_contexts(vector_store)
+    stage_contexts = build_stage_contexts(vector_store, all_results)
 
     for stage_name, context in stage_contexts.items():
         if not context.strip():
@@ -248,7 +350,7 @@ def analyze_pdf(pdf_path, output_path):
             "chunks_created": len(chunks),
             "chunks_retrieved": len(retrieved_chunks),
             "stage_contexts_created": len(stage_contexts),
-            "tokens_sent_estimate": total_context_words,
+            "context_words_estimate": total_context_words,
             "time_seconds": elapsed_time
         }
     }

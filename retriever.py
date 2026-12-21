@@ -1,63 +1,63 @@
 
-TOP_K = 20
-PER_QUERY_K = 5
+TOP_K = 28
+PER_QUERY_K = 12
 
 RESEARCH_QUERIES = [
     (
         "title_abstract",
-        "Find the exact title of this paper, its abstract, and the authors' summary."
+        "Locate the paper title and abstract. Return the authors' stated objective, motivation, and summary claims."
     ),
     (
         "objective",
-        "Find the main research objective, aims, and research questions of the proposed study."
+        "Locate the study aim and research questions in the abstract, introduction, and contributions. Prefer statements about this paper's own proposed study."
     ),
     (
         "problem",
-        "Find the research problem, motivation, limitations of existing approaches, and research gap."
+        "Locate the problem and research gap motivating this study. Distinguish background shortcomings of prior work from limitations of the proposed method."
     ),
     (
         "methodology",
-        "Find the proposed methodology, workflow, pretraining strategy, training stages, and downstream fine-tuning process."
+        "Locate the paper's own proposed method and workflow, including model components, pretraining objectives and losses, training stages, and downstream fine-tuning. Exclude related work and baselines."
     ),
     (
         "architecture",
-        "Find the proposed model architecture, its components, their functions, and how the components interact."
+        "Locate the proposed architecture and its components, including encoders, transformer, fusion or reconstruction, and prediction head. Exclude comparison architectures."
     ),
     (
         "pretraining_dataset",
-        "Find datasets actually used to pretrain the proposed model. Look for dataset names, number of subjects, sample counts, and pretraining tasks. Exclude datasets only mentioned in related work."
+        "Locate the dataset section and identify every dataset actually used to pretrain the proposed model, with names, counts, population, modalities, and pretraining task. Exclude cited datasets and comparison baselines."
     ),
     (
         "evaluation_dataset",
-        "Find datasets actually used to evaluate or fine-tune the proposed model. Identify dataset names, sample counts, train and validation splits, modalities, and downstream tasks. Exclude datasets only mentioned in related work."
+        "Locate experimental settings and identify every dataset actually used to fine-tune or evaluate the proposed model, with task, count or split, and modalities. Exclude datasets only mentioned in related work."
     ),
     (
         "algorithms",
-        "Find only algorithms, neural network architectures, loss functions, and technical components actually used in the proposed method. Exclude cited papers, comparison baselines, and unrelated methods."
+        "Locate algorithms, neural architectures, losses, and technical components used by the proposed method itself. Separate proposed components from baselines, cited methods, and datasets mentioned only in related work."
     ),
     (
         "experiments",
-        "Find the experimental setup of the proposed method, including training configuration, evaluation protocols, datasets, tasks, and evaluation metrics."
+        "Locate experimental settings for this paper's own method, including training configuration, evaluation protocol, datasets actually used, tasks, and metrics."
     ),
     (
         "results",
-        "Find experimental results reported by the authors, including numerical values, performance metrics, parameter reductions, and task-specific comparisons. Prioritize result tables and their explanations."
+        "Locate the paper's result tables, captions, and result discussion. Extract exact numerical metrics and parameter reductions, each attached to the correct task and comparison. Do not transfer values between tasks."
     ),
     (
         "contributions",
-        "Find the novel contributions of the proposed research explicitly stated by the authors. Exclude general background and contributions of cited studies."
+        "Locate contributions explicitly claimed for this paper's own method. Exclude background, related work, baseline descriptions, and cited-paper contributions."
     ),
     (
         "limitations",
-        "Find only limitations or weaknesses of the proposed Medical Transformer framework explicitly acknowledged by the authors. Exclude limitations of previous methods and general research challenges."
+        "Locate limitations explicitly acknowledged by the authors for their own proposed method. Do not report general challenges or limitations of prior work as this paper's limitations. If none are stated, report that they are not specified."
     ),
     (
         "future_scope",
-        "Find future work, future research directions, and improvements explicitly proposed by the authors. Exclude completed experiments and ablation studies."
+        "Locate future work explicitly proposed by the authors for this study. Exclude bibliography entries, author biographies, completed experiments, ablations, and general possibilities not stated as future work. If none are stated, report that they are not specified."
     ),
     (
         "conclusion",
-        "Find the paper's actual conclusion, final findings, and claims about the proposed method."
+        "Locate the conclusion section and extract the authors' final claims about their own method and evaluated tasks. Exclude references and baseline summaries."
     )
 ]
 
@@ -77,20 +77,11 @@ def retrieve_category(vector_store, category, query, top_k=PER_QUERY_K):
 
 def retrieve_all_categories(vector_store):
     category_results = {}
-
-    for category, query in RESEARCH_QUERIES:
+    queries = [query for _, query in RESEARCH_QUERIES]
+    batch_results = vector_store.search_many(queries, top_k=PER_QUERY_K)
+    for (category, _), results in zip(RESEARCH_QUERIES, batch_results):
         print(f"Searching category: {category}")
-
-        results = retrieve_category(
-            vector_store,
-            category,
-            query,
-            top_k=PER_QUERY_K
-        )
-
-        category_results[category] = [
-            item["chunk"] for item in results
-        ]
+        category_results[category] = results
 
     return category_results
 
@@ -240,6 +231,22 @@ Section: {heading}
         )
 
     return "\n".join(context_parts)
+
+
+def select_stage_chunks(categories, category_results, per_category=4):
+    """Interleave category rankings so one query cannot crowd out a stage."""
+    selected = []
+    seen = set()
+    for rank in range(per_category):
+        for category in categories:
+            chunks = category_results.get(category, [])
+            if rank >= len(chunks):
+                continue
+            chunk = chunks[rank]
+            if chunk.chunk_id not in seen:
+                selected.append(chunk)
+                seen.add(chunk.chunk_id)
+    return selected
 
 
 def format_category_context(category_chunks):

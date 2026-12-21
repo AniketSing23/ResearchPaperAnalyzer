@@ -119,10 +119,17 @@ def looks_like_section_heading(text):
     patterns = [
         r"^(?:\d+|[IVX]+)\s*[\.\)]\s+[A-Z]",
         r"^(?:\d+\.)+\s+[A-Z]",
-        r"^[A-Z][A-Z\s\-:]{3,}$",
     ]
 
-    return any(re.match(pattern, text) for pattern in patterns)
+    if any(re.match(pattern, text) for pattern in patterns):
+        return True
+
+    return (
+        text.isupper()
+        and len(text) <= 40
+        and 1 < len(text.split()) <= 5
+        and not re.match(r"^(?:TABLE|FIG(?:URE)?)(?:\s|\.|$)", text)
+    )
 
 
 def calculate_boost(heading):
@@ -210,6 +217,7 @@ def build_chunks(blocks):
     page_end = None
 
     skip_section = False
+    document_tail_excluded = False
 
     def flush_buffer():
         nonlocal buffer
@@ -251,6 +259,9 @@ def build_chunks(blocks):
 
     for block in blocks:
 
+        if document_tail_excluded:
+            continue
+
         text = re.sub(r"\s+", " ", block.text).strip()
 
         if not text:
@@ -267,6 +278,11 @@ def build_chunks(blocks):
 
             current_heading = normalize_heading(text)
             skip_section = is_excluded_heading(current_heading)
+            if any(
+                keyword in current_heading.lower()
+                for keyword in ("references", "bibliography")
+            ):
+                document_tail_excluded = True
 
             continue
 

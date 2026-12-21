@@ -1,6 +1,7 @@
 
 import faiss
 import numpy as np
+import re
 from sentence_transformers import SentenceTransformer
 
 
@@ -11,6 +12,12 @@ BGE_QUERY_PREFIX = (
 )
 
 BATCH_SIZE = 32
+TOKEN_RE = re.compile(r"[a-z0-9]+")
+STOP_WORDS = {
+    "a", "an", "and", "are", "as", "at", "be", "by", "for", "from",
+    "how", "in", "into", "is", "it", "of", "on", "or", "that", "the",
+    "their", "this", "to", "was", "were", "what", "which", "with"
+}
 
 
 class VectorStore:
@@ -32,7 +39,7 @@ class VectorStore:
         self.chunks = chunks
 
         texts = [
-            chunk.text.strip()
+            f"Section: {chunk.heading or 'General Section'}\n{chunk.text.strip()}"
             for chunk in chunks
         ]
 
@@ -69,12 +76,15 @@ class VectorStore:
         )
 
     def search(self, query, top_k=8):
+        return self.search_many([query], top_k=top_k)[0]
+
+    def search_many(self, queries, top_k=8):
         if self.index is None:
             raise ValueError(
                 "Build the vector index before searching."
             )
 
-        if not query or not query.strip():
+        if not queries or any(not query or not query.strip() for query in queries):
             raise ValueError(
                 "Search query cannot be empty."
             )
@@ -85,7 +95,7 @@ class VectorStore:
             )
 
         query_embedding = self.model.encode(
-            [BGE_QUERY_PREFIX + query.strip()],
+            [BGE_QUERY_PREFIX + query.strip() for query in queries],
             convert_to_numpy=True,
             normalize_embeddings=True
         )
@@ -96,7 +106,7 @@ class VectorStore:
         )
 
         search_k = min(
-            top_k * 3,
+            max(top_k * 8, 40),
             self.index.ntotal
         )
 
@@ -105,34 +115,34 @@ class VectorStore:
             search_k
         )
 
-        results = []
-
-        for score, idx in zip(scores[0], indices[0]):
-            if idx < 0:
-                continue
-
-            chunk = self.chunks[idx]
-
-            # FAISS uses cosine similarity because embeddings
-            # are normalized and IndexFlatIP is used.
-            similarity = float(score)
-
-            # Apply section importance without replacing the
-            # original semantic similarity score.
-            adjusted_score = similarity * float(
-                getattr(chunk, "boost_score", 1.0)
-            )
-
-            results.append(
-                (adjusted_score, chunk)
-            )
-
-        results.sort(
-            key=lambda item: item[0],
-            reverse=True
-        )
-
-        return [
-            chunk
-            for _, chunk in results[:top_k]
-        ]
+        all_results = []
+        for query, row_scores, row_indices in zip(queries, scores, indices):
+            query_terms = {
+                token for token in TOKEN_RE.findall(query.lower())
+                if token not in STOP_WORDS and len(token) > 2
+            }
+            results = []
+            for score, idx in zip(row_scores, row_indices):
+                if idx < 0:
+                    continue
+                chunk = self.chunks[idx]
+                passage_terms = {
+                    token for token in TOKEN_RE.findall(
+                        f"{chunk.heading} {chunk.text}".lower()
+                    )
+                    if token not in STOP_WORDS and len(token) > 2
+                }
+                lexical = (
+                    len(query_terms & passage_terms) / len(query_terms)
+                    if query_terms else 0.0
+                )
+                boost = float(getattr(chunk, "boost_score", 1.0))
+                adjusted = (
+                    float(score)
+                    + 0.10 * lexical
+                    + 0.025 * (boost - 1.0)
+                )
+                results.append((adjusted, chunk))
+            results.sort(key=lambda item: item[0], reverse=True)
+            all_results.append([chunk for _, chunk in results[:top_k]])
+        return all_results
