@@ -1,114 +1,41 @@
-# Tender-Eligibility-Extractor
+# ResearchPaperAnalyzer
 
-Extracts every bidder eligibility requirement from a government tender PDF using a local RAG pipeline. Runs fully offline.
-
----
-
-## How it works
-
-1. Extracts text from the PDF (with OCR fallback for scanned pages)
-2. Chunks and embeds text using `BAAI/bge-large-en-v1.5`
-3. Retrieves the most relevant chunks via FAISS vector search
-4. Sends context to a local LLM via Ollama
-5. Outputs a structured JSON file of all eligibility requirements
-
----
+Local PDF research paper analysis with section-aware text extraction, BGE embeddings, FAISS retrieval and Ollama JSON generation. It runs on CPU and does not use a hosted API.
 
 ## Requirements
 
-### System dependencies
+- Windows 11 and Python 3.12
+- Ollama installed and running locally with `qwen2.5:3b` available
+- Tesseract OCR installed and on `PATH` for scanned pages (optional)
 
-**Ollama** — runs the LLM locally
-- Download and install from https://ollama.com
-- Pull the model:
-  ```bash
-  ollama pull qwen3:14b-instruct
-  ```
-- Start the server:
-  ```bash
-  ollama serve
-  ```
+## Setup
 
-**Tesseract OCR** — only needed for scanned PDFs
-- Windows: https://github.com/UB-Mannheim/tesseract/wiki
-- Linux: `sudo apt install tesseract-ocr`
-- After installing on Windows, update the path in `pdf_extractor.py`:
-  ```python
-  TESSERACT_PATH = r'C:\path\to\tesseract.exe'
-  ```
-
----
-
-### Python dependencies
-
-Requires Python 3.10+
-
-```bash
+```powershell
+python -m venv venv
+.\venv\Scripts\Activate.ps1
+python -m pip install --upgrade pip
 pip install -r requirements.txt
+ollama pull qwen2.5:3b
 ```
 
-```
-pymupdf>=1.23.0
-sentence-transformers>=3.0.0
-faiss-cpu>=1.7.4
-numpy>=1.24.0
-tqdm>=4.66.0
-pytesseract>=0.3.10
-Pillow>=10.0.0
+The first run downloads `BAAI/bge-small-en-v1.5` from Hugging Face. Install Ollama from [ollama.com/download](https://ollama.com/download). On Windows, launch Ollama from the Start menu; its local server normally runs in the background. Then run `ollama pull qwen2.5:3b` in PowerShell. The analyzer checks Ollama's local API at `http://localhost:11434` and reports an error if it cannot connect.
+
+## Run
+
+```powershell
+python main.py "path\to\your-paper.pdf"
 ```
 
----
+By default, output is written in the current working directory as `<paper>_analysis.json`. Choose another path with:
 
-## Usage
-
-```bash
-python main.py path/to/tender.pdf
+```powershell
+python main.py "paper.pdf" --output "analysis.json"
 ```
 
-Output is saved as `<tender_name>_eligibility.json` in the same directory.
+The output has a `document`, `model`, `analysis` and `metadata` object. `analysis` contains title, objective, problem, methodology, algorithms and technologies, datasets, findings, contributions, limitations, future scope and conclusion. Unsupported fields use `Not specified in the provided paper`.
 
-**Optional flags:**
-```bash
-python main.py path/to/tender.pdf --output results.json
-```
+## Pipeline notes
 
----
+PDF text is read in column order where a two-column layout is detected; near-empty pages use Tesseract when available. Paragraph blocks are grouped under detected headings and reference/acknowledgement sections are excluded. BGE passage vectors are generated once, category queries are embedded as a batch, and cosine similarity is searched through FAISS. Retrieval contexts are bounded before the local LLM call. Debug retrieval contexts are written to `retrieval_debug/` for inspection.
 
-## Output format
-
-```json
-{
-  "document": "tender.pdf",
-  "model": "qwen3:14b-instruct",
-  "total_requirements": 37,
-  "requirements": [
-    {
-      "requirement": "Average Annual Financial Turnover during the last 3 financial years should be at least Rs. 63.30 Crore.",
-      "page": 4,
-      "section": "Financial"
-    }
-  ],
-  "metadata": {
-    "pages_processed": 73,
-    "chunks_retrieved": 50,
-    "tokens_sent": 5500,
-    "time_seconds": 55.2
-  }
-}
-```
-
----
-
-## File structure
-
-```
-RAG/
-├── main.py            # Entry point
-├── pdf_extractor.py   # PDF text extraction + OCR fallback
-├── chunker.py         # Text chunking with eligibility boosting
-├── vector_store.py    # BGE embeddings + FAISS index
-├── retriever.py       # Multi-query retrieval
-├── llm_caller.py      # Ollama API call
-└── requirements.txt
-```
-**Slow generation** — check `ollama ps` to confirm the model is running. If PROCESSOR shows `CPU/GPU` split instead of `100% GPU`, your GPU has insufficient VRAM for the model. Either free VRAM from other processes or switch to `qwen3:8b-instruct`.
+The PDF parser and OCR cannot perfectly recover every unusual layout or image-only table. Check extracted numerical results against the paper when the source has complex tables or scans.
